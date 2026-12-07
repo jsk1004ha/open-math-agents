@@ -1,4 +1,6 @@
-import Mathlib
+import Mathlib.NumberTheory.Divisors
+import Mathlib.Algebra.Field.Rat
+import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 
 /-!
 # A330077: a(n) = numerator of Sum_{1 <= i < j <= d(n)} 1/(d_j - d_i), sum over ordered pairs of divisors of n, where d(n) is the number of divisors of n.
