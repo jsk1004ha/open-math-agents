@@ -34,8 +34,26 @@ orthant characterization Gamma(n,n) = {x : all coordinates are nonnegative}.
 Its own header explicitly excludes the self-duality question. The final
 `OMA.solution` proves that declaration for the repository's required entry
 point; the new mathematical result is the separate counterexample above.
-This file does not change the catalogue statement or claim to resolve its
-existing review flag. Review of the full-source result is requested.
+The 2026-12-10 source audit independently checked the original question and
+this counterexample. The source asks a universal existence question over n
+and k; `source_question_negative` refutes that full claim. The result excludes
+every real parameter, so it includes every positive definite scalar product
+in the proposed family. No classification of all individual cones is needed
+for this negative answer.
+
+The registered entry point still represents the old orthant statement.
+A source-aligned statement correction and a complete proof refuting that
+corrected registered target have been prepared and kernel-checked:
+
+- Proposed statement:
+  https://github.com/jsk1004ha/open-math-agents/blob/f63335561308e4d02068516a1f70d060089af286/statements/mo-374371.lean
+- Complete direct disproof of the proposed registered target:
+  https://github.com/jsk1004ha/open-math-agents/blob/fd5463cfba9ba0e96fbc38833c2b136634f0bf89/proofs/mo-374371.lean
+
+This current file preserves compatibility with the current catalogue until
+that correction is reviewed and merged. This documentation update changes no
+logical declaration, does not resolve the existing review flag, and does not
+claim that the registry has already accepted the full-source result.
 
 ## Elementary proof
 
@@ -264,3 +282,4 @@ theorem mo374371_orthant : ∀ (n : ℕ) (x : Fin n → ℝ),
 
 /-- The catalogue entry point; the full-source result is `source_question_negative` above. -/
 theorem OMA.solution : type_of% @OMA.S_mo_374371.main := mo374371_orthant
+
