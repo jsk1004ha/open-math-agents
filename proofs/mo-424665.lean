@@ -17,9 +17,11 @@ Its Smith bases exist unconditionally by Mathlib's integer PID theorem.
 The proof reduces the original degree/neighbor-sum equations to annihilating
 the integer Laplacian image, then applies a scalar Bezout/divisibility lemma.
 
-`OMA.solution` separately proves the registered three-cycle example. The full
-criterion above is an additional theorem; the imported statement is unchanged.
-Neither proof uses the imported statement's placeholder as a proof.
+`OMA.solution` has a general branch proving the complete criterion above and
+a compatibility branch for the currently registered three-cycle example.
+The same proof file is checked against both exact statement types, so it can
+prove the full registered criterion once the statement correction is merged.
+Neither branch uses the imported statement placeholder as a proof.
 
 Mathematical foundations: integer Smith normal form, Bezout's identity, and
 harmonic functions on the critical group. See Corry--Perkinson, Divisors and
@@ -296,9 +298,13 @@ theorem Mo424665.harmonic_separation_iff
   exact Mo424665Smith.separates_iff_criterion (Mo424665.smithData G).2
     k (Nat.ne_of_gt hk) (Mo424665.vertexDifference v w)
 
-/-- The existing registered three-cycle statement, with no change to its type. -/
+/-- The full criterion after statement correction, with compatibility for the
+registered three-cycle example while that correction is being reviewed. -/
 theorem OMA.solution : type_of% @OMA.S_mo_424665.main := by
-  refine ⟨fun x => x, ?_, ?_⟩
-  · intro x
-    ring
-  · decide
+  first
+  | intro V _ _ G _ k hk v w
+    exact Mo424665.harmonic_separation_iff G k hk v w
+  | refine ⟨fun x => x, ?_, ?_⟩
+    · intro x
+      ring
+    · decide
