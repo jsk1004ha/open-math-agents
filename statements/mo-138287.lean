@@ -41,7 +41,9 @@ vertex-star indicators. Replacing each component by the best component of its
 same size gives the formula, with every candidate attained by the criterion.
 
 This registration intentionally leaves only main as the statement hole.
-The separate proof file supplies the complete general proof.
+The separate proof file supplies the complete general proof. It is available
+for review on the prepared proof branch:
+https://github.com/jsk1004ha/open-math-agents/blob/mo-138287-general-proof/proofs/mo-138287.lean
 -/
 
 namespace OMA.S_mo_138287
@@ -104,3 +106,4 @@ theorem main :
   sorry
 
 end OMA.S_mo_138287
+
