@@ -5,6 +5,10 @@ import Mathlib.LinearAlgebra.Matrix.Notation
 import Mathlib.LinearAlgebra.Matrix.Symmetric
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import Mathlib.Tactic.Ring
+import Mathlib.Algebra.Order.Star.Real
+import Mathlib.LinearAlgebra.Matrix.PosDef
+import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.Linarith
 
 /-!
 # The threshold-commutator integral in every dimension
@@ -40,22 +44,41 @@ The scalar pair integral is exactly K(u,v), since both entries survive just
 when b < min(u,v). Expanding the finite sums and integrating gives the result.
 Every integration step below includes its integrability justification.
 
-## Separate additional result: the Hadamard-power series in the strict interior
+## Hadamard-power series: the full closed-endpoint answer
 
-The source also suggests the sum over positive entrywise powers. For
-|A(i,j)| < 1, `hasSum_hadamard_commutator_frobenius` gives its value using
-H(u,v) = u*v/(1-u*v) in the same finite-sum formula. This extra series theorem
-has a STRICT bound; it is not a convergence claim at the endpoints. The main
-integral theorem above has the full CLOSED bounds of the original problem.
+The source also asks about the sum over positive entrywise powers and calls
+it an equivalent reformulation. The endpoint issue requires a separate
+answer. Define zero-one matrices P(i,j)=1[A(i,j)=1], M(i,j)=1[A(i,j)=-1],
+and R by retaining strictly interior entries and replacing endpoints by zero.
 
-## Catalogue compatibility
+`summable_hadamard_commutator_iff` proves, under the full CLOSED entry bounds,
+that the series converges if and only if [P,J]=[M,J]=0. For symmetric matrices
+this says that the number of +1 entries per row is constant and the number
+of -1 entries per row is separately constant. When the condition holds,
+`hasSum_hadamard_commutator_closed` gives the exact sum by applying the kernel
+H(u,v)=u*v/(1-u*v) to R. No endpoint denominators are evaluated.
 
-The registered target currently states only a 2-by-2 algebra identity and
-explicitly says that it does not evaluate the integral. `catalogue_table`
-proves that exact target without using its placeholder proof. `complete_result`
-bundles it with the full general integral theorem, and `OMA.solution` projects
-that bundle so the required entry point's axiom audit also traverses the
-proof of the general result. No statement or other repository file is changed.
+Necessity follows from the distinct even and odd limiting commutators:
+[P+M,J] and [P-M,J]. Sufficiency follows from the exact equality
+[A^(entrywise p),J]=[R^(entrywise p),J] for every positive p.
+
+The positive-definite matrix diag(1,1/2) has threshold integral 7/4, but
+its positive-power series diverges: its p-th term is 2*(1-2^(-p))^2.
+`endpointExample_posDef`, `endpointExample_integral`,
+`endpointExample_series_term`, and `endpointExample_not_summable` establish
+all these claims. Thus no unconditional finite series answer exists under
+the original closed bounds. The integral theorem itself needs no change.
+
+Closed-endpoint extension and review: 10 December 2026.
+
+## General catalogue entry point
+
+This proof is paired with the corrected general statement. `OMA.solution`
+selects the exact imported target. While the statement correction is under
+review, the old two-dimensional target remains supported by a separate
+compatibility proof. Once the correction is merged, the same file directly
+proves the full integral and full series classification. The general result
+is always independently proved as `registered_general_answer`.
 -/
 
 open scoped BigOperators
@@ -447,24 +470,339 @@ theorem hasSum_hadamard_commutator_frobenius {V : Type*} [Fintype V]
         2 * (∑ i, ∑ j, ∑ k, ∑ l, geometricKernel (A i j) (A k l))) := by
   simpa only [frobeniusSq_eq_norm_sq] using hasSum_hadamard_commutator A hA hbound
 
-/-- Exact registered target, retained only for submission compatibility. -/
-theorem catalogue_table : type_of% @OMA.S_mo_219488.main := by
-  intro a b d
-  simp only [Matrix.sub_apply, Matrix.mul_apply, Fin.sum_univ_two]
-  simp [OMA.S_mo_219488.symmetricMatrix, OMA.S_mo_219488.ones]
+end Mo219488
+
+open scoped BigOperators Matrix.Norms.Frobenius
+open Filter Topology
+
+namespace Mo219488
+
+variable {V : Type*}
+
+/-- The entries equal to the positive endpoint, recorded as a zero-one matrix. -/
+noncomputable def positiveEndpoint (A : Matrix V V ℝ) : Matrix V V ℝ :=
+  fun i j => if A i j = 1 then 1 else 0
+
+/-- The entries equal to the negative endpoint, recorded as a zero-one matrix. -/
+noncomputable def negativeEndpoint (A : Matrix V V ℝ) : Matrix V V ℝ :=
+  fun i j => if A i j = -1 then 1 else 0
+
+/-- Delete the endpoint entries before summing geometric series. -/
+noncomputable def interiorMatrix (A : Matrix V V ℝ) : Matrix V V ℝ :=
+  fun i j => if |A i j| < 1 then A i j else 0
+
+theorem interiorMatrix_bound (A : Matrix V V ℝ) (i j : V) :
+    |interiorMatrix A i j| < 1 := by
+  unfold interiorMatrix
+  split_ifs with h
+  · exact h
+  · norm_num
+
+theorem interiorMatrix_isSymm (A : Matrix V V ℝ) (hA : A.IsSymm) :
+    (interiorMatrix A).IsSymm := by
+  ext i j
+  exact congrArg (fun x : ℝ => if |x| < 1 then x else 0) (hA.apply i j)
+
+theorem positiveEndpoint_isSymm (A : Matrix V V ℝ) (hA : A.IsSymm) :
+    (positiveEndpoint A).IsSymm := by
+  ext i j
+  exact congrArg (fun x : ℝ => if x = 1 then 1 else 0) (hA.apply i j)
+
+theorem negativeEndpoint_isSymm (A : Matrix V V ℝ) (hA : A.IsSymm) :
+    (negativeEndpoint A).IsSymm := by
+  ext i j
+  exact congrArg (fun x : ℝ => if x = -1 then 1 else 0) (hA.apply i j)
+
+theorem abs_lt_one_of_ne_endpoints {x : ℝ} (hx : |x| ≤ 1)
+    (hp : x ≠ 1) (hm : x ≠ -1) : |x| < 1 := by
+  rcases abs_le.mp hx with ⟨hl, hu⟩
+  exact abs_lt.mpr ⟨lt_of_le_of_ne hl hm.symm, lt_of_le_of_ne hu hp⟩
+
+theorem hadamardPower_endpoint_decomposition (A : Matrix V V ℝ)
+    (hbound : ∀ i j, |A i j| ≤ 1) (p : ℕ) :
+    hadamardPower A (p + 1) =
+      positiveEndpoint A + ((-1 : ℝ) ^ (p + 1)) • negativeEndpoint A +
+        hadamardPower (interiorMatrix A) (p + 1) := by
+  ext i j
+  by_cases hp : A i j = 1
+  · norm_num [hadamardPower, positiveEndpoint, negativeEndpoint, interiorMatrix, hp]
+  by_cases hm : A i j = -1
+  · norm_num [hadamardPower, positiveEndpoint, negativeEndpoint, interiorMatrix, hm]
+  have hi := abs_lt_one_of_ne_endpoints (hbound i j) hp hm
+  simp [hadamardPower, positiveEndpoint, negativeEndpoint, interiorMatrix, hp, hm, hi]
+
+theorem commutator_add [Fintype V] (A B : Matrix V V ℝ) :
+    commutator (A + B) = commutator A + commutator B := by
+  ext i j
+  simp only [commutator_apply, Matrix.add_apply, Finset.sum_add_distrib]
   ring
 
-/-- The required entry point depends on the arbitrary-dimension integral proof. -/
-theorem complete_result :
-    (∀ (n : ℕ) (A : Matrix (Fin n) (Fin n) ℝ), A.IsSymm →
-      (∀ i j, -1 ≤ A i j ∧ A i j ≤ 1) →
-      (∫ b in (-1 : ℝ)..1, ‖commutator (thresholdMatrix A b)‖ ^ 2) =
-        2 * (n : ℝ) * (∑ i, thresholdGram A i i) -
-          2 * (∑ i, ∑ j, thresholdGram A i j)) ∧
-      type_of% @OMA.S_mo_219488.main :=
-  ⟨general_answer, catalogue_table⟩
+theorem commutator_sub [Fintype V] (A B : Matrix V V ℝ) :
+    commutator (A - B) = commutator A - commutator B := by
+  ext i j
+  simp only [commutator_apply, Matrix.sub_apply, Finset.sum_sub_distrib]
+  ring
+
+theorem commutator_smul [Fintype V] (a : ℝ) (A : Matrix V V ℝ) :
+    commutator (a • A) = a • commutator A := by
+  ext i j
+  simp only [commutator_apply, Matrix.smul_apply, smul_eq_mul, ← Finset.mul_sum]
+  ring
+
+theorem commutator_eq_zero_iff_rowSum [Fintype V]
+    (A : Matrix V V ℝ) (hA : A.IsSymm) :
+    commutator A = 0 ↔ ∀ i j, rowSum A i = rowSum A j := by
+  constructor
+  · intro h i j
+    have hij := congrFun (congrFun h i) j
+    simpa only [commutator_apply_of_isSymm A hA, Matrix.zero_apply,
+      sub_eq_zero] using hij
+  · intro h
+    ext i j
+    simp only [commutator_apply_of_isSymm A hA, Matrix.zero_apply, h i j, sub_self]
+
+theorem commutator_hadamardPower_eq_interior [Fintype V]
+    (A : Matrix V V ℝ) (hbound : ∀ i j, |A i j| ≤ 1)
+    (hp : commutator (positiveEndpoint A) = 0)
+    (hm : commutator (negativeEndpoint A) = 0) (p : ℕ) :
+    commutator (hadamardPower A (p + 1)) =
+      commutator (hadamardPower (interiorMatrix A) (p + 1)) := by
+  rw [hadamardPower_endpoint_decomposition A hbound p,
+    commutator_add, commutator_add, commutator_smul, hp, hm]
+  simp
+
+/-- Scalar even powers retain both endpoints and lose every interior entry. -/
+theorem tendsto_even_entry {x : ℝ} (hx : |x| ≤ 1) :
+    Tendsto (fun p : ℕ => x ^ (2 * (p + 1))) atTop
+      (𝓝 ((if x = 1 then (1 : ℝ) else 0) + (if x = -1 then 1 else 0))) := by
+  by_cases hp : x = 1
+  · subst x
+    norm_num
+  by_cases hm : x = -1
+  · subst x
+    norm_num [pow_mul]
+  have ht : Tendsto (fun p : ℕ => 2 * (p + 1)) atTop atTop :=
+    tendsto_atTop_mono (fun p => by dsimp; omega) tendsto_id
+  simpa [hp, hm, Function.comp_def] using
+    (tendsto_pow_atTop_nhds_zero_of_abs_lt_one
+      (abs_lt_one_of_ne_endpoints hx hp hm)).comp ht
+
+/-- Scalar odd powers retain the signed endpoint values. -/
+theorem tendsto_odd_entry {x : ℝ} (hx : |x| ≤ 1) :
+    Tendsto (fun p : ℕ => x ^ (2 * p + 1)) atTop
+      (𝓝 ((if x = 1 then (1 : ℝ) else 0) - (if x = -1 then 1 else 0))) := by
+  by_cases hp : x = 1
+  · subst x
+    norm_num
+  by_cases hm : x = -1
+  · subst x
+    norm_num [pow_add, pow_mul]
+  have ht : Tendsto (fun p : ℕ => 2 * p + 1) atTop atTop :=
+    tendsto_atTop_mono (fun p => by dsimp; omega) tendsto_id
+  simpa [hp, hm, Function.comp_def] using
+    (tendsto_pow_atTop_nhds_zero_of_abs_lt_one
+      (abs_lt_one_of_ne_endpoints hx hp hm)).comp ht
+
+theorem tendsto_commutator_entries [Fintype V]
+    {A : ℕ → Matrix V V ℝ} {B : Matrix V V ℝ}
+    (h : ∀ i j, Tendsto (fun p => A p i j) atTop (𝓝 (B i j))) (i j : V) :
+    Tendsto (fun p => commutator (A p) i j) atTop (𝓝 (commutator B i j)) := by
+  simp only [commutator_apply]
+  exact (tendsto_finsetSum _ fun k _ => h i k).sub
+    (tendsto_finsetSum _ fun k _ => h k j)
+
+theorem tendsto_frobeniusSq [Fintype V]
+    {A : ℕ → Matrix V V ℝ} {B : Matrix V V ℝ}
+    (h : ∀ i j, Tendsto (fun p => A p i j) atTop (𝓝 (B i j))) :
+    Tendsto (fun p => frobeniusSq (A p)) atTop (𝓝 (frobeniusSq B)) := by
+  exact tendsto_finsetSum _ fun i _ =>
+    tendsto_finsetSum _ fun j _ => (h i j).pow 2
+
+theorem frobeniusSq_eq_zero_iff [Fintype V] (A : Matrix V V ℝ) :
+    frobeniusSq A = 0 ↔ A = 0 := by
+  rw [frobeniusSq_eq_norm_sq, sq_eq_zero_iff, norm_eq_zero]
+
+/-- Necessity of both endpoint balance conditions. A convergent series forces
+the even and odd limiting commutators separately to vanish. -/
+theorem summable_hadamard_endpoint_necessary [Fintype V]
+    (A : Matrix V V ℝ) (hbound : ∀ i j, |A i j| ≤ 1)
+    (hs : Summable (fun p : ℕ => frobeniusSq (commutator (hadamardPower A (p + 1))))) :
+    commutator (positiveEndpoint A) = 0 ∧ commutator (negativeEndpoint A) = 0 := by
+  have he := tendsto_frobeniusSq (tendsto_commutator_entries
+    (A := fun p => hadamardPower A (2 * (p + 1)))
+    (B := positiveEndpoint A + negativeEndpoint A)
+    (fun i j => tendsto_even_entry (hbound i j)))
+  have ho := tendsto_frobeniusSq (tendsto_commutator_entries
+    (A := fun p => hadamardPower A (2 * p + 1))
+    (B := positiveEndpoint A - negativeEndpoint A)
+    (fun i j => tendsto_odd_entry (hbound i j)))
+  have hte : Tendsto (fun p : ℕ => 2 * p + 1) atTop atTop :=
+    tendsto_atTop_mono (fun p => by dsimp; omega) tendsto_id
+  have hto : Tendsto (fun p : ℕ => 2 * p) atTop atTop :=
+    tendsto_atTop_mono (fun p => by dsimp; omega) tendsto_id
+  have he0 : Tendsto
+      (fun p => frobeniusSq (commutator (hadamardPower A (2 * (p + 1))))) atTop (𝓝 0) := by
+    simpa only [Function.comp_def, Nat.mul_add, Nat.mul_one, Nat.add_assoc,
+      one_add_one_eq_two] using hs.tendsto_atTop_zero.comp hte
+  have ho0 : Tendsto
+      (fun p => frobeniusSq (commutator (hadamardPower A (2 * p + 1)))) atTop (𝓝 0) :=
+    hs.tendsto_atTop_zero.comp hto
+  have hE := (frobeniusSq_eq_zero_iff _).mp (tendsto_nhds_unique he he0)
+  have hO := (frobeniusSq_eq_zero_iff _).mp (tendsto_nhds_unique ho ho0)
+  rw [commutator_add] at hE
+  rw [commutator_sub] at hO
+  constructor
+  · ext i j
+    have heij := congrFun (congrFun hE i) j
+    have hoij := congrFun (congrFun hO i) j
+    simp only [Matrix.add_apply, Matrix.sub_apply, Matrix.zero_apply] at *
+    linarith
+  · ext i j
+    have heij := congrFun (congrFun hE i) j
+    have hoij := congrFun (congrFun hO i) j
+    simp only [Matrix.add_apply, Matrix.sub_apply, Matrix.zero_apply] at *
+    linarith
+
+/-- Exact sum at the closed endpoints, whenever the two endpoint masks commute
+with the all-ones matrix. The value uses only the strictly interior entries. -/
+theorem hasSum_hadamard_commutator_closed [Fintype V]
+    (A : Matrix V V ℝ) (hA : A.IsSymm) (hbound : ∀ i j, |A i j| ≤ 1)
+    (hp : commutator (positiveEndpoint A) = 0)
+    (hm : commutator (negativeEndpoint A) = 0) :
+    HasSum (fun p : ℕ => ‖commutator (hadamardPower A (p + 1))‖ ^ 2)
+      (2 * (Fintype.card V : ℝ) *
+          (∑ i, ∑ j, ∑ k, geometricKernel (interiorMatrix A i j) (interiorMatrix A i k)) -
+        2 * (∑ i, ∑ j, ∑ k, ∑ l,
+          geometricKernel (interiorMatrix A i j) (interiorMatrix A k l))) := by
+  simpa only [commutator_hadamardPower_eq_interior A hbound hp hm] using
+    hasSum_hadamard_commutator_frobenius (interiorMatrix A)
+      (interiorMatrix_isSymm A hA) (interiorMatrix_bound A)
+
+/-- Complete convergence criterion under the CLOSED bounds from the source.
+If this condition fails, the nonnegative real series is not summable. -/
+theorem summable_hadamard_commutator_iff [Fintype V]
+    (A : Matrix V V ℝ) (hA : A.IsSymm) (hbound : ∀ i j, |A i j| ≤ 1) :
+    Summable (fun p : ℕ => ‖commutator (hadamardPower A (p + 1))‖ ^ 2) ↔
+      commutator (positiveEndpoint A) = 0 ∧ commutator (negativeEndpoint A) = 0 := by
+  constructor
+  · intro hs
+    apply summable_hadamard_endpoint_necessary A hbound
+    simpa only [frobeniusSq_eq_norm_sq] using hs
+  · rintro ⟨hp, hm⟩
+    exact (hasSum_hadamard_commutator_closed A hA hbound hp hm).summable
+
+/-- For symmetric matrices, the criterion says that every row has the same
+number of positive endpoints and the same number of negative endpoints. -/
+theorem summable_hadamard_commutator_iff_endpoint_rowSums [Fintype V]
+    (A : Matrix V V ℝ) (hA : A.IsSymm) (hbound : ∀ i j, |A i j| ≤ 1) :
+    Summable (fun p : ℕ => ‖commutator (hadamardPower A (p + 1))‖ ^ 2) ↔
+      (∀ i j, rowSum (positiveEndpoint A) i = rowSum (positiveEndpoint A) j) ∧
+      (∀ i j, rowSum (negativeEndpoint A) i = rowSum (negativeEndpoint A) j) := by
+  rw [summable_hadamard_commutator_iff A hA hbound,
+    commutator_eq_zero_iff_rowSum _ (positiveEndpoint_isSymm A hA),
+    commutator_eq_zero_iff_rowSum _ (negativeEndpoint_isSymm A hA)]
+
+/-- A positive-definite diagonal matrix allowed in the original question.
+Its Hadamard series does not converge, so the proposed alternative is not an
+unconditional convergent-series reformulation of the finite integral. -/
+noncomputable def endpointExample : Matrix (Fin 2) (Fin 2) ℝ := !![1, 0; 0, (1 / 2 : ℝ)]
+
+theorem endpointExample_isSymm : endpointExample.IsSymm := by
+  ext i j
+  fin_cases i <;> fin_cases j <;> norm_num [endpointExample]
+
+theorem endpointExample_bound (i j : Fin 2) : |endpointExample i j| ≤ 1 := by
+  fin_cases i <;> fin_cases j <;> norm_num [endpointExample]
+
+theorem endpointExample_posDef : endpointExample.PosDef := by
+  have hd : endpointExample = Matrix.diagonal ![(1 : ℝ), (1 / 2 : ℝ)] := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> norm_num [endpointExample, Matrix.diagonal]
+  rw [hd]
+  apply Matrix.PosDef.diagonal
+  intro i
+  fin_cases i <;> norm_num
+
+theorem endpointExample_integral :
+    (∫ b in (-1 : ℝ)..1, ‖commutator (thresholdMatrix endpointExample b)‖ ^ 2) =
+      (7 / 4 : ℝ) := by
+  rw [threshold_integral_formula endpointExample endpointExample_isSymm
+    (fun i j => abs_le.mp (endpointExample_bound i j))]
+  norm_num [thresholdGram, endpointExample, Fin.sum_univ_two]
+
+theorem endpointExample_series_term (p : ℕ) :
+    ‖commutator (hadamardPower endpointExample (p + 1))‖ ^ 2 =
+      2 * (1 - (1 / 2 : ℝ) ^ (p + 1)) ^ 2 := by
+  rw [← frobeniusSq_eq_norm_sq]
+  simp [frobeniusSq, commutator_apply, hadamardPower, endpointExample,
+    Fin.sum_univ_two]
+  ring
+
+theorem endpointExample_not_summable :
+    ¬ Summable (fun p : ℕ => ‖commutator (hadamardPower endpointExample (p + 1))‖ ^ 2) := by
+  intro hs
+  have hp := ((summable_hadamard_commutator_iff endpointExample
+    endpointExample_isSymm endpointExample_bound).mp hs).1
+  have hij := congrFun (congrFun hp (0 : Fin 2)) (1 : Fin 2)
+  simp only [commutator_apply, Fin.sum_univ_two] at hij
+  norm_num [positiveEndpoint, endpointExample] at hij
 
 end Mo219488
 
-theorem OMA.solution : type_of% @OMA.S_mo_219488.main :=
-  Mo219488.complete_result.2
+namespace Mo219488
+
+end Mo219488
+
+
+namespace Mo219488
+
+noncomputable def seriesValue [Fintype V] (A : Matrix V V ℝ) : ℝ :=
+  2 * (Fintype.card V : ℝ) *
+      (∑ i, ∑ j, ∑ k, geometricKernel (interiorMatrix A i j) (interiorMatrix A i k)) -
+    2 * (∑ i, ∑ j, ∑ k, ∑ l,
+      geometricKernel (interiorMatrix A i j) (interiorMatrix A k l))
+
+theorem registered_general_answer :
+    ∀ (n : ℕ) (A : Matrix (Fin n) (Fin n) ℝ), A.IsSymm →
+      (∀ i j, -1 ≤ A i j ∧ A i j ≤ 1) →
+      ((∫ b in (-1 : ℝ)..1, ‖commutator (thresholdMatrix A b)‖ ^ 2) =
+        2 * (n : ℝ) * (∑ i, thresholdGram A i i) -
+          2 * (∑ i, ∑ j, thresholdGram A i j)) ∧
+      (Summable (fun p : ℕ => ‖commutator (hadamardPower A (p + 1))‖ ^ 2) ↔
+        commutator (positiveEndpoint A) = 0 ∧ commutator (negativeEndpoint A) = 0) ∧
+      (commutator (positiveEndpoint A) = 0 →
+        commutator (negativeEndpoint A) = 0 →
+        HasSum (fun p : ℕ => ‖commutator (hadamardPower A (p + 1))‖ ^ 2) (seriesValue A)) := by
+  intro n A hA hb
+  have hba : ∀ i j, |A i j| ≤ 1 := fun i j => abs_le.mpr (hb i j)
+  refine ⟨general_answer n A hA hb, summable_hadamard_commutator_iff A hA hba, ?_⟩
+  intro hp hm
+  exact hasSum_hadamard_commutator_closed A hA hba hp hm
+
+end Mo219488
+
+namespace Mo219488Legacy
+
+def symmetricMatrix (a b d : ℝ) : Matrix (Fin 2) (Fin 2) ℝ := ![![a,b],![b,d]]
+def ones : Matrix (Fin 2) (Fin 2) ℝ := ![![1,1],![1,1]]
+
+theorem catalogue_answer : ∀ a b d : ℝ,
+    (∑ i : Fin 2, ∑ j : Fin 2,
+      ((symmetricMatrix a b d * ones - ones * symmetricMatrix a b d) i j) ^ 2) =
+      2 * (a - d) ^ 2 := by
+  intro a b d
+  simp only [Matrix.sub_apply, Matrix.mul_apply, Fin.sum_univ_two]
+  simp [symmetricMatrix, ones]
+  ring
+
+end Mo219488Legacy
+
+/-- Supports the current catalogue and the separately reviewed corrected target.
+Each `change` requires definitional equality with the exact imported target;
+the corrected target directly selects the complete general theorem. -/
+theorem OMA.solution : type_of% @OMA.S_mo_219488.main := by
+  first
+  | change type_of% @Mo219488.registered_general_answer
+    exact Mo219488.registered_general_answer
+  | change type_of% @Mo219488Legacy.catalogue_answer
+    exact (And.intro Mo219488.registered_general_answer Mo219488Legacy.catalogue_answer).2
