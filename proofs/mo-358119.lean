@@ -63,9 +63,12 @@ tuple occurs infinitely often as simultaneous primes.
 
 The existing catalogue, credited to @Genbox, formalizes only the source's two
 examples h=6 and h=8 and explicitly leaves the general question unformalized.
-Those unchanged examples are proved as well. `complete_result` bundles the
-full general theorem and the examples, and `OMA.solution` projects the bundle,
-so its transitive axiom audit includes the arbitrary-h counting proof.
+Those unchanged examples are proved as well. The entry point below proves the
+exact current catalogue target and also the prepared corrected general target:
+when the registered main quantifies over arbitrary h, it applies general_answer
+directly; with the current example target it applies complete_result. The two
+branches are ordinary proofs of their respective exact goals. This compatibility
+does not change the registered statement or resolve its review flag.
 
 The derivation uses the standard inclusion-exclusion principle and Dirichlet's
 theorem. The original comments refer to OEIS A292225 and A023189; those tables
@@ -465,8 +468,13 @@ theorem complete_result :
 
 end Mo358119
 
-/-- Required exact catalogue entry point; its dependency bundle includes the
-full general theorem for every positive final offset. -/
+/-- Exact entry point for the current catalogue and its prepared general correction.
+Both alternatives prove the registered target without an additional assumption. -/
 theorem OMA.solution : type_of% @OMA.S_mo_358119.main := by
-  change (Mo358119.residueFamily 6).card = 3 ∧ (Mo358119.residueFamily 8).card = 4
-  exact Mo358119.complete_result.2
+  first
+  | intro h hh
+    change ((Mo358119.primeFamily h).card : ℤ) = Mo358119.countFormula h
+    exact Mo358119.general_answer h hh
+  | change (Mo358119.residueFamily 6).card = 3 ∧ (Mo358119.residueFamily 8).card = 4
+    exact Mo358119.complete_result.2
+
